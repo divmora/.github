@@ -28,9 +28,10 @@ Any project licensed under **Apache License 2.0** (such as `cloudflare-smtp-rela
 - Automated testing in CI/CD pipelines (GitHub Actions, GitLab CI, etc.).
 - Pre-production environments (staging, sandbox, development VPCs, QA clusters).
 - Security audits, educational usage, and proof-of-concept evaluation.
+- Limited production use where a project's Additional Use Grant includes a free production tier. For example, `otel-aws-log-processor` is free in production for one AWS account with up to 3 monitored resources and 30 GB of logs per month. Each repository's `LICENSE` file states its exact grant.
 
 ### What requires a Commercial EULA under BSL 1.1?
-- Deploying the BSL 1.1 software in any production AWS account, Kubernetes cluster, or server.
+- Deploying the BSL 1.1 software in any production AWS account, Kubernetes cluster, or server, beyond any free production tier in that project's Additional Use Grant.
 - Using the software to manage, audit, or operate live production customer environments.
 - Offering the software (or derivative work) as a paid SaaS, managed service, or hosted offering.
 - Embedding the software into commercial proprietary products.
