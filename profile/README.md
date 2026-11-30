@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- |
 | **Open source** (Apache 2.0) | Everything, in any environment, including production and commercial use | Nothing. Paid setup and support are offered for some projects | code-review-bot, zenith, owlflow, functionless-url-shortener, show-and-tell, and the other Apache 2.0 repositories below |
 | **Free core + paid features** (Elastic License 2.0) | Run the core in any environment, production included | Paid features need a Divmora licence key in every environment | code-review-console |
-| **Commercial licence for production** (BSL 1.1) | Development, testing, CI and evaluation | Production use; each release becomes Apache 2.0 after three years | gitlab-fleet-governor, otel-aws-log-processor, aws-das-processor, and the other BSL 1.1 repositories below |
+| **Commercial licence for production** (BSL 1.1) | Development, testing, CI and evaluation. otel-aws-log-processor is also free in production for 1 AWS account, 3 monitored resources and 30 GB/month | Production use (beyond any free production tier); each release becomes Apache 2.0 after three years | gitlab-fleet-governor, otel-aws-log-processor, aws-das-processor, and the other BSL 1.1 repositories below |
 
 Each project below is tagged with its licence. Details: [Licensing Policy & FAQ](https://github.com/divmora/.github/blob/main/LICENSING.md). To buy a licence or support, email **licensing@divmora.com**.
 
@@ -45,7 +45,7 @@ Each project below is tagged with its licence. Details: [Licensing Policy & FAQ]
 
 - **[aws-das-processor](https://github.com/divmora/aws-das-processor)** · *BSL 1.1* · [website](https://divmora.github.io/aws-das-processor/): High-performance Go AWS Lambda decrypting, filtering, and converting AWS RDS Database Activity Streams (DAS) into Parquet in S3.
 - **[license-go](https://github.com/divmora/license-go)** · *Apache 2.0*: Unified Go licensing framework, Ed25519 token engine, and administrative CLI across Divmora products.
-- **[otel-aws-log-processor](https://github.com/divmora/otel-aws-log-processor)** · *BSL 1.1* · [website](https://divmora.github.io/otel-aws-log-processor/): High-performance Go Lambda converting AWS ALB, NLB, WAF, and CloudFront logs to OpenTelemetry (OTLP).
+- **[otel-aws-log-processor](https://github.com/divmora/otel-aws-log-processor)** · *BSL 1.1* · [website](https://divmora.github.io/otel-aws-log-processor/): High-performance Go Lambda converting AWS ALB, NLB, WAF, and CloudFront logs to OpenTelemetry (OTLP). Free production tier: 1 AWS account, 3 monitored resources, 30 GB/month.
 - **[periscope](https://github.com/divmora/periscope)** · *BSL 1.1*: High-performance telemetry, request monitoring, and observability lakehouse for Laravel applications.
 - **[show-and-tell](https://github.com/divmora/show-and-tell)** · *Apache 2.0* · [website](https://divmora.github.io/show-and-tell/): Standalone JavaScript screen recording SDK with real-time audio mixing, configurable duration limits, and browser reload resilience.
 
