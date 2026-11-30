@@ -182,7 +182,7 @@ All repositories in `divmora` should call the centralized reusable workflows hos
 
 | Reusable Workflow | Purpose | Caller Example |
 |:---|:---|:---|
-| **`go-ci.yml`** | Go linting (`golangci-lint`) and unit testing. | `uses: divmora/.github/.github/workflows/go-ci.yml@main` |
+| **`go-ci.yml`** | Go linting (`golangci-lint`), unit testing and a vulnerability check (`govulncheck`). | `uses: divmora/.github/.github/workflows/go-ci.yml@main` |
 | **`node-ci.yml`** | Node.js / TypeScript testing, linting, and building with pnpm/npm caching. | `uses: divmora/.github/.github/workflows/node-ci.yml@main` |
 | **`python-ci.yml`** | Python testing (`pytest`) and linting (`ruff`). | `uses: divmora/.github/.github/workflows/python-ci.yml@main` |
 | **`cfn-ci.yml`** | AWS CloudFormation & StackSet template linting (`cfn-lint`, `yamllint`). | `uses: divmora/.github/.github/workflows/cfn-ci.yml@main` |
@@ -227,6 +227,15 @@ A repo whose Go build needs files that aren't committed (for example a web UI th
         golangci-lint-version: 'v2.14.0'
   ```
 - golangci-lint v2 needs a v2-format `.golangci.yml` (`version: "2"`). A v1 config fails with `unsupported version of the configuration`. Because the workflow uses `install-mode: goinstall`, the caller's `go-version` must also meet the release's minimum Go version (v2.15.0 needs Go >= 1.26).
+
+### `go-ci.yml`: vulnerability check (govulncheck)
+
+`go-ci.yml` has a **Vulnerability check** job that runs [govulncheck](https://go.dev/doc/security/vuln/) on the module. It reports only vulnerabilities in code the program actually calls, in its modules or the Go standard library, so findings are real.
+
+- **Input `govulncheck`**: `fail` (default) fails the job on a finding; `warn` reports it (a warning plus the full report in the job summary) without failing; `off` skips the job. Use `warn` only while a fix is on its way, and go back to `fail` once it lands.
+- **Same build as the tests**: the job uses the caller's `go-version`, `node-version` and `pre-build-command`, and builds govulncheck with that Go. Standard-library findings depend on that Go version: `go-version: '1.26'` installs the latest 1.26 patch. A `go-version` older than `go.mod`'s `go` line makes Go switch to exactly that `go.mod` version, an old patch, so keep `go-version` at least the `go.mod` minor.
+- **Pinned release**: input `govulncheck-version` (golang.org/x/vuln), bumped by Renovate like golangci-lint.
+- **Fixing a finding**: the report names the module and the fixed version. Run `go get <module>@<fixed version> && go mod tidy`, or raise `go-version` for a standard-library fix. To check locally: `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
 
 ---
 
