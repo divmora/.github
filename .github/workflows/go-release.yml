@@ -133,25 +133,19 @@ jobs:
           fi
           PRODUCT="${GITHUB_REPOSITORY#*/}"
           
-          # Pre-compile host binary if needed for digest computation
-          BINARY_ARG=""
-          if [ -d "./cmd/${PRODUCT}" ]; then
-            mkdir -p bin
-            CGO_ENABLED=0 go build -trimpath -o "./bin/${PRODUCT}" "./cmd/${PRODUCT}" || true
-            if [ -f "./bin/${PRODUCT}" ]; then
-              BINARY_ARG="-binary ./bin/${PRODUCT}"
-            fi
-          elif [ -f "./bin/${PRODUCT}" ]; then
-            BINARY_ARG="-binary ./bin/${PRODUCT}"
-          fi
-          
+          # No -binary digest: one signature ships with every platform binary
+          # GoReleaser builds, and a digest of a separate host build matches
+          # none of them. The signature binds product, version, commit and
+          # build date instead. Build GoReleaser binaries with the same date via
+          # {{ envOrDefault "RELEASE_BUILD_DATE" .Date }} in their ldflags.
+          echo "RELEASE_BUILD_DATE=${BUILD_DATE}" >> "$GITHUB_ENV"
+
           license-cli release sign \
             -private-key "$KEY_FILE" \
             -product "$PRODUCT" \
             -version "$VERSION" \
             -git-commit "$COMMIT" \
             -build-date "$BUILD_DATE" \
-            $BINARY_ARG \
             -out ./release.sig \
             -armored
           rm -f "$KEY_FILE"
