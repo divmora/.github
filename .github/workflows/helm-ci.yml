@@ -1,0 +1,119 @@
+name: "Helm Chart CI (Reusable)"
+
+# Lints a Helm chart and renders it once per CI values file, checking every
+# render against the Kubernetes JSON schemas with kubeconform.
+#
+# Values files: each file matching `values-glob` inside the chart directory
+# (default ci/*-values.yaml, the chart-testing convention; add `ci/` to the
+# chart's .helmignore). With no match, the chart is rendered with its defaults.
+#
+# `extra-command` runs after the chart checks, for repo-specific checks such
+# as validating a rendered config with the app itself. Set `go-version-file`
+# (or `go-version`) when that command needs Go.
+
+on:
+  workflow_call:
+    inputs:
+      chart-directory:
+        type: string
+        required: true
+        description: 'Path to the chart, e.g. deploy/helm/my-app'
+      values-glob:
+        type: string
+        required: false
+        default: 'ci/*-values.yaml'
+        description: 'Glob, relative to the chart directory, of values files to render'
+      helm-version:
+        type: string
+        required: false
+        default: 'v4.3.3'
+        description: 'Helm release to install'
+      kubeconform-version:
+        type: string
+        required: false
+        default: 'v0.8.0'
+        description: 'kubeconform release to install'
+      kubernetes-version:
+        type: string
+        required: false
+        default: '1.31.0'
+        description: 'Kubernetes version to render for and validate against'
+      go-version:
+        type: string
+        required: false
+        default: ''
+        description: 'Optional Go version for extra-command'
+      go-version-file:
+        type: string
+        required: false
+        default: ''
+        description: 'Optional go.mod path for extra-command (takes precedence over go-version)'
+      extra-command:
+        type: string
+        required: false
+        default: ''
+        description: 'Optional command run after the chart checks'
+
+jobs:
+  helm:
+    name: Lint & validate chart
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: ${{ inputs.helm-version }}
+
+      - name: Install kubeconform
+        env:
+          KUBECONFORM_VERSION: ${{ inputs.kubeconform-version }}
+        run: |
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin kubeconform
+          kubeconform -v
+
+      - name: Lint and render chart
+        env:
+          CHART: ${{ inputs.chart-directory }}
+          VALUES_GLOB: ${{ inputs.values-glob }}
+          KUBE_VERSION: ${{ inputs.kubernetes-version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          out="$(mktemp -d)"
+          files=( "$CHART"/$VALUES_GLOB )
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No values files match $CHART/$VALUES_GLOB; rendering chart defaults"
+            files=( "" )
+          fi
+          for values in "${files[@]}"; do
+            args=()
+            name="defaults"
+            if [ -n "$values" ]; then
+              args=( -f "$values" )
+              name="$(basename "$values" .yaml)"
+            fi
+            echo "::group::$name"
+            helm lint --strict "$CHART" "${args[@]}"
+            helm template ci "$CHART" "${args[@]}" --namespace ci --kube-version "$KUBE_VERSION" > "$out/$name.yaml"
+            kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" "$out/$name.yaml"
+            echo "::endgroup::"
+          done
+
+      - name: Set up Go
+        if: ${{ inputs.extra-command != '' && (inputs.go-version-file != '' || inputs.go-version != '') }}
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ inputs.go-version-file == '' && inputs.go-version || '' }}
+          go-version-file: ${{ inputs.go-version-file }}
+
+      - name: Extra checks
+        if: ${{ inputs.extra-command != '' }}
+        env:
+          EXTRA_COMMAND: ${{ inputs.extra-command }}
+        run: bash -euo pipefail -c "$EXTRA_COMMAND"
