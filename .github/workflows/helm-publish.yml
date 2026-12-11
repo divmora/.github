@@ -1,0 +1,96 @@
+name: "Helm Chart Publish (Reusable)"
+
+# Packages a Helm chart and pushes it to an OCI registry (GHCR by default:
+# oci://ghcr.io/<owner>/charts/<chart>). Call it from a workflow triggered by
+# release tags. The caller must grant `packages: write`.
+#
+# With `check-version` on (default), the chart's `version` must equal the tag
+# without its leading `v`, so a release can't publish a stale chart. Keep the
+# chart version in step with release-please by listing Chart.yaml in
+# extra-files with `# x-release-please-version` markers.
+
+on:
+  workflow_call:
+    inputs:
+      chart-directory:
+        type: string
+        required: true
+        description: 'Path to the chart, e.g. deploy/helm/my-app'
+      tag-name:
+        type: string
+        required: false
+        default: ''
+        description: 'Release tag to check out and publish (default: the triggering ref)'
+      check-version:
+        type: boolean
+        required: false
+        default: true
+        description: 'Fail when the chart version does not match the tag'
+      registry:
+        type: string
+        required: false
+        default: 'ghcr.io'
+        description: 'OCI registry host'
+      repository:
+        type: string
+        required: false
+        default: ''
+        description: 'Repository path under the registry (default: <owner>/charts)'
+      helm-version:
+        type: string
+        required: false
+        default: 'v4.3.3'
+        description: 'Helm release to install'
+
+jobs:
+  publish:
+    name: Package & push chart
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag-name || github.ref }}
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: ${{ inputs.helm-version }}
+
+      - name: Check chart version matches the tag
+        if: ${{ inputs.check-version }}
+        env:
+          CHART: ${{ inputs.chart-directory }}
+          TAG: ${{ inputs.tag-name || github.ref_name }}
+        run: |
+          chart_version="$(helm show chart "$CHART" | awk '/^version:/ {print $2}')"
+          if [ "${chart_version}" != "${TAG#v}" ]; then
+            echo "::error::Chart version ${chart_version} does not match tag ${TAG}"
+            exit 1
+          fi
+
+      - name: Package chart
+        env:
+          CHART: ${{ inputs.chart-directory }}
+        run: helm package "$CHART" --destination dist
+
+      - name: Log in to registry
+        env:
+          REGISTRY: ${{ inputs.registry }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | helm registry login "$REGISTRY" --username "$REGISTRY_USER" --password-stdin
+
+      - name: Push chart
+        env:
+          REGISTRY: ${{ inputs.registry }}
+          REPOSITORY: ${{ inputs.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          repo="${REPOSITORY:-$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/charts}"
+          for pkg in dist/*.tgz; do
+            helm push "$pkg" "oci://${REGISTRY}/${repo}"
+          done
