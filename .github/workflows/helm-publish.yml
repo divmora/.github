@@ -8,6 +8,13 @@ name: "Helm Chart Publish (Reusable)"
 # without its leading `v`, so a release can't publish a stale chart. Keep the
 # chart version in step with release-please by listing Chart.yaml in
 # extra-files with `# x-release-please-version` markers.
+#
+# With `image-repository` set, the published chart pins its image by digest:
+# the job waits until `<image-repository>:<appVersion>` exists in the registry
+# (it is built by a separate, parallel workflow from the same tag), reads the
+# digest of that tag (the multi-arch index for multi-arch images) and writes it
+# into `image-digest-path` in values.yaml before packaging. The values.yaml in
+# git is left as it is; only the packaged chart carries the digest.
 
 on:
   workflow_call:
@@ -36,6 +43,21 @@ on:
         required: false
         default: ''
         description: 'Repository path under the registry (default: <owner>/charts)'
+      image-repository:
+        type: string
+        required: false
+        default: ''
+        description: 'Image to pin by digest, e.g. ghcr.io/divmora/my-app (default: no pinning)'
+      image-digest-path:
+        type: string
+        required: false
+        default: '.image.digest'
+        description: 'yq path in values.yaml that receives the digest'
+      image-wait-minutes:
+        type: number
+        required: false
+        default: 60
+        description: 'How long to wait for the image tag to appear before failing'
       helm-version:
         type: string
         required: false
@@ -71,6 +93,47 @@ jobs:
             echo "::error::Chart version ${chart_version} does not match tag ${TAG}"
             exit 1
           fi
+
+      - name: Log in to image registry
+        if: ${{ inputs.image-repository != '' }}
+        env:
+          IMAGE: ${{ inputs.image-repository }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login "${IMAGE%%/*}" --username "$REGISTRY_USER" --password-stdin
+
+      - name: Pin image digest in values.yaml
+        if: ${{ inputs.image-repository != '' }}
+        env:
+          CHART: ${{ inputs.chart-directory }}
+          IMAGE: ${{ inputs.image-repository }}
+          DIGEST_PATH: ${{ inputs.image-digest-path }}
+          WAIT_MINUTES: ${{ inputs.image-wait-minutes }}
+        run: |
+          app_version="$(helm show chart "$CHART" | awk '/^appVersion:/ {print $2}' | tr -d '"')"
+          ref="${IMAGE}:${app_version}"
+          deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
+          until digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest')" \
+                && [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; do
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Image ${ref} did not appear within ${WAIT_MINUTES} minutes"
+              exit 1
+            fi
+            echo "Waiting for ${ref}..."
+            sleep 30
+          done
+          echo "Pinning ${ref}@${digest}"
+          # yq drops blank lines; keep them so `helm show values` stays readable.
+          values="$CHART/values.yaml"
+          sed -i 's/^$/#__blank__/' "$values"
+          DIGEST="$digest" yq -i "${DIGEST_PATH} = strenv(DIGEST)" "$values"
+          sed -i 's/^ *#__blank__$//' "$values"
+          if [ "$(yq "${DIGEST_PATH}" "$values")" != "$digest" ]; then
+            echo "::error::Could not set ${DIGEST_PATH} in ${values}"
+            exit 1
+          fi
+          echo "### Image pinned" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${ref}@${digest}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Package chart
         env:
