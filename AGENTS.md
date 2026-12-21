@@ -187,7 +187,7 @@ All repositories in `divmora` should call the centralized reusable workflows hos
 | **`python-ci.yml`** | Python testing (`pytest`) and linting (`ruff`). | `uses: divmora/.github/.github/workflows/python-ci.yml@main` |
 | **`cfn-ci.yml`** | AWS CloudFormation & StackSet template linting (`cfn-lint`, `yamllint`). | `uses: divmora/.github/.github/workflows/cfn-ci.yml@main` |
 | **`helm-ci.yml`** | Helm chart linting (`helm lint --strict`), rendering per `ci/*-values.yaml` and schema validation (`kubeconform`), plus an optional repo-specific check. | `uses: divmora/.github/.github/workflows/helm-ci.yml@main` |
-| **`helm-publish.yml`** | Helm chart packaging and OCI publishing to GHCR (`oci://ghcr.io/divmora/charts`) on release tags. | `uses: divmora/.github/.github/workflows/helm-publish.yml@main` |
+| **`helm-publish.yml`** | Helm chart packaging and OCI publishing to GHCR (`oci://ghcr.io/divmora/charts`) on release tags; with `image-repository` it waits for the release image and pins its digest in the packaged values.yaml. | `uses: divmora/.github/.github/workflows/helm-publish.yml@main` |
 | **`docker-publish.yml`** | Multi-arch Docker image build and GHCR publishing. | `uses: divmora/.github/.github/workflows/docker-publish.yml@main` |
 | **`pages-deploy.yml`** | Static documentation and web app deployment to GitHub Pages. | `uses: divmora/.github/.github/workflows/pages-deploy.yml@main` |
 | **`go-release.yml`** | Release Please + GoReleaser binary release automation for Go. | `uses: divmora/.github/.github/workflows/go-release.yml@main` |
