@@ -80,6 +80,14 @@ on:
         required: false
         default: 'linux/amd64,linux/arm64'
         description: 'Target platforms for Lambda Docker image'
+      image-scan:
+        description: >-
+          Scan each image with Trivy before it is pushed. 'fail' stops the build,
+          so nothing is published, when a high or critical CVE has a fix; 'warn'
+          only reports it (while a fix is on its way); 'off' skips the scan.
+        type: string
+        required: false
+        default: 'fail'
 
 jobs:
   quality:
@@ -254,6 +262,32 @@ jobs:
           fi
           echo "RELEASE_SIG=${RELEASE_SIG}" >> $GITHUB_OUTPUT
 
+      # Build once into a directory and scan that. The push below comes from the
+      # same builder's cache, so what is pushed is what was scanned.
+      - name: Build image for the CVE scan
+        if: inputs.image-scan != 'off'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.file }}
+          platforms: ${{ inputs.platforms }}
+          outputs: type=oci,tar=false,dest=${{ runner.temp }}/image-scan
+          provenance: false
+          build-args: |
+            VERSION=${{ steps.version.outputs.VERSION }}
+            GIT_COMMIT=${{ steps.version.outputs.COMMIT }}
+            BUILD_DATE=${{ steps.version.outputs.BUILD_DATE }}
+            RELEASE_SIG=${{ steps.release-sig.outputs.RELEASE_SIG }}
+          cache-from: type=gha,scope=main
+
+      - name: Scan image for CVEs
+        if: inputs.image-scan != 'off'
+        uses: divmora/.github/.github/actions/image-scan@claude/project-thread-t8pp6w
+        with:
+          oci-layout: ${{ runner.temp }}/image-scan
+          platforms: ${{ inputs.platforms }}
+          mode: ${{ inputs.image-scan }}
+
       # Build and push Docker image with Buildx (don't push on PR)
       - name: Build and push Docker image
         id: build-and-push
@@ -416,6 +450,32 @@ jobs:
             echo "Successfully minted Ed25519 release signature token"
           fi
           echo "RELEASE_SIG=${RELEASE_SIG}" >> $GITHUB_OUTPUT
+
+      # Build once into a directory and scan that. The push below comes from the
+      # same builder's cache, so what is pushed is what was scanned.
+      - name: Build Lambda image for the CVE scan
+        if: inputs.image-scan != 'off'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.lambda-file }}
+          platforms: ${{ inputs.lambda-platforms }}
+          outputs: type=oci,tar=false,dest=${{ runner.temp }}/image-scan
+          provenance: false
+          build-args: |
+            VERSION=${{ steps.version.outputs.VERSION }}
+            GIT_COMMIT=${{ steps.version.outputs.COMMIT }}
+            BUILD_DATE=${{ steps.version.outputs.BUILD_DATE }}
+            RELEASE_SIG=${{ steps.release-sig.outputs.RELEASE_SIG }}
+          cache-from: type=gha,scope=lambda
+
+      - name: Scan Lambda image for CVEs
+        if: inputs.image-scan != 'off'
+        uses: divmora/.github/.github/actions/image-scan@claude/project-thread-t8pp6w
+        with:
+          oci-layout: ${{ runner.temp }}/image-scan
+          platforms: ${{ inputs.lambda-platforms }}
+          mode: ${{ inputs.image-scan }}
 
       # Build and push Lambda Docker image with Buildx (don't push on PR)
       - name: Build and push Lambda Docker image
