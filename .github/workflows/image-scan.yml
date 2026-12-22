@@ -1,0 +1,62 @@
+name: "Image CVE scan"
+
+# Scans the published `latest` images every day, so a CVE announced after a
+# release shows up here before a customer's scanner reports it. A failed run is
+# the alert: GitHub emails whoever last edited the schedule.
+#
+# docker-publish.yml scans each new image with the same action before it is
+# pushed. Fix a finding here by releasing a new version of that repo.
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  # A change to the scan itself: try it on the real images, without failing.
+  pull_request:
+    paths:
+      - '.github/actions/image-scan/**'
+      - '.github/workflows/image-scan.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every image a repo has released. Add a repo here with its first release.
+        include:
+          - { repo: cloudflare-smtp-relay, image: cloudflare-smtp-relay }
+          - { repo: code-review-bot, image: code-review-bot }
+          - { repo: code-review-console, image: code-review-console }
+          - { repo: gitlab-fleet-governor, image: gitlab-fleet-governor }
+          - { repo: gitlab-fleet-governor, image: gitlab-fleet-governor-lambda }
+          - { repo: otel-aws-log-processor, image: otel-aws-log-processor }
+          - { repo: owlflow, image: owlflow }
+          - { repo: owlflow, image: owlflow-lambda }
+          - { repo: zenith, image: zenith }
+          - { repo: zenith-console, image: zenith-console }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # The repo's own exceptions, as its release build uses them.
+      - name: Get the repo's .trivyignore
+        env:
+          URL: https://raw.githubusercontent.com/${{ github.repository_owner }}/${{ matrix.repo }}/main/.trivyignore
+        run: |
+          code=$(curl -sS --retry 3 -o .trivyignore -w '%{http_code}' "$URL")
+          case "$code" in
+            200) cat .trivyignore ;;
+            404) rm -f .trivyignore ;;
+            *) echo "::error::could not read $URL (HTTP $code)"; exit 1 ;;
+          esac
+
+      - name: Scan the latest image
+        uses: ./.github/actions/image-scan
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
+          mode: ${{ github.event_name == 'pull_request' && 'warn' || 'fail' }}

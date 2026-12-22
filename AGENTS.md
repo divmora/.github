@@ -188,7 +188,7 @@ All repositories in `divmora` should call the centralized reusable workflows hos
 | **`cfn-ci.yml`** | AWS CloudFormation & StackSet template linting (`cfn-lint`, `yamllint`). | `uses: divmora/.github/.github/workflows/cfn-ci.yml@main` |
 | **`helm-ci.yml`** | Helm chart linting (`helm lint --strict`), rendering per `ci/*-values.yaml` and schema validation (`kubeconform`), plus an optional repo-specific check. | `uses: divmora/.github/.github/workflows/helm-ci.yml@main` |
 | **`helm-publish.yml`** | Helm chart packaging and OCI publishing to GHCR (`oci://ghcr.io/divmora/charts`) on release tags; with `image-repository` it waits for the release image and pins its digest in the packaged values.yaml. | `uses: divmora/.github/.github/workflows/helm-publish.yml@main` |
-| **`docker-publish.yml`** | Multi-arch Docker image build and GHCR publishing. | `uses: divmora/.github/.github/workflows/docker-publish.yml@main` |
+| **`docker-publish.yml`** | Multi-arch Docker image build, CVE scan (Trivy) and GHCR publishing. | `uses: divmora/.github/.github/workflows/docker-publish.yml@main` |
 | **`pages-deploy.yml`** | Static documentation and web app deployment to GitHub Pages. | `uses: divmora/.github/.github/workflows/pages-deploy.yml@main` |
 | **`go-release.yml`** | Release Please + GoReleaser binary release automation for Go. | `uses: divmora/.github/.github/workflows/go-release.yml@main` |
 | **`release-please.yml`** | General Release Please versioning and changelog generator. | `uses: divmora/.github/.github/workflows/release-please.yml@main` |
@@ -238,6 +238,17 @@ A repo whose Go build needs files that aren't committed (for example a web UI th
 - **Same build as the tests**: the job uses the caller's `go-version`, `node-version` and `pre-build-command`, and builds govulncheck with that Go. Standard-library findings depend on that Go version: `go-version: '1.26'` installs the latest 1.26 patch. A `go-version` older than `go.mod`'s `go` line makes Go switch to exactly that `go.mod` version, an old patch, so keep `go-version` at least the `go.mod` minor.
 - **Pinned release**: input `govulncheck-version` (golang.org/x/vuln), bumped by Renovate like golangci-lint.
 - **Fixing a finding**: the report names the module and the fixed version. Run `go get <module>@<fixed version> && go mod tidy`, or raise `go-version` for a standard-library fix. To check locally: `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
+
+### `docker-publish.yml`: image CVE scan (Trivy)
+
+`docker-publish.yml` scans every image, on each platform, with [Trivy](https://trivy.dev) **before** pushing it (action `.github/actions/image-scan`). It reports high and critical CVEs that have a fix, in OS packages and in the binaries and libraries the image ships.
+
+- **Input `image-scan`**: `fail` stops the build, so no image is published; `warn` (default) reports the findings (a warning plus a table in the job summary) and publishes anyway; `off` skips the scan. Set `fail` in every repo whose image is clean. `warn` is the default only until the images released before the scan existed are fixed.
+- **Fixing a finding**: for an OS package, use a newer base image or upgrade packages in the runtime stage (`apk upgrade --no-cache`, `apt-get upgrade -y`); for a Go or npm module, bump it; for `stdlib`, build with a newer Go. A file that is in the base image but in no package has to be removed.
+- **Exceptions**: a CVE that does not apply goes in the repo's root `.trivyignore`, one ID per line, with a `#` comment that says why.
+- **Daily scan**: `image-scan.yml` in this repo scans the published `latest` images every day and fails when one has a finding, because CVEs are announced after a release too. Fix it by releasing a new version. Add each new image to the matrix with its first release. GitHub turns the schedule off after 60 days without activity in this repo.
+- **Trivy itself** is pinned by version and SHA-256 in the action, not taken from `aquasecurity/trivy-action`, whose tags were hijacked in March 2026. Bump both values by hand.
+- Clients may use another scanner (Amazon Inspector, for example), whose database can differ.
 
 ---
 
