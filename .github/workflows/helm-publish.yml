@@ -155,5 +155,18 @@ jobs:
         run: |
           repo="${REPOSITORY:-$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/charts}"
           for pkg in dist/*.tgz; do
-            helm push "$pkg" "oci://${REGISTRY}/${repo}"
+            # GHCR sometimes answers "not found" when helm tags the manifest it
+            # has just uploaded. Pushing the same package again is safe: it has
+            # the same digest, and by then the manifest is there.
+            for attempt in 1 2 3 4 5; do
+              if helm push "$pkg" "oci://${REGISTRY}/${repo}"; then
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "::error::Could not push ${pkg} after ${attempt} attempts"
+                exit 1
+              fi
+              echo "Push attempt ${attempt} failed, trying again in $(( attempt * 10 ))s"
+              sleep $(( attempt * 10 ))
+            done
           done
