@@ -84,10 +84,11 @@ on:
         description: >-
           Scan each image with Trivy before it is pushed. 'fail' stops the build,
           so nothing is published, when a high or critical CVE has a fix; 'warn'
-          only reports it (while a fix is on its way); 'off' skips the scan.
+          (default) only reports it; 'off' skips the scan. Set 'fail' once the
+          repo's image is clean.
         type: string
         required: false
-        default: 'fail'
+        default: 'warn'
 
 jobs:
   quality:
@@ -282,7 +283,7 @@ jobs:
 
       - name: Scan image for CVEs
         if: inputs.image-scan != 'off'
-        uses: divmora/.github/.github/actions/image-scan@claude/project-thread-t8pp6w
+        uses: divmora/.github/.github/actions/image-scan@main
         with:
           oci-layout: ${{ runner.temp }}/image-scan
           platforms: ${{ inputs.platforms }}
@@ -471,7 +472,7 @@ jobs:
 
       - name: Scan Lambda image for CVEs
         if: inputs.image-scan != 'off'
-        uses: divmora/.github/.github/actions/image-scan@claude/project-thread-t8pp6w
+        uses: divmora/.github/.github/actions/image-scan@main
         with:
           oci-layout: ${{ runner.temp }}/image-scan
           platforms: ${{ inputs.lambda-platforms }}

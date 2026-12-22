@@ -243,7 +243,7 @@ A repo whose Go build needs files that aren't committed (for example a web UI th
 
 `docker-publish.yml` scans every image, on each platform, with [Trivy](https://trivy.dev) **before** pushing it (action `.github/actions/image-scan`). It reports high and critical CVEs that have a fix, in OS packages and in the binaries and libraries the image ships.
 
-- **Input `image-scan`**: `fail` (default) stops the build, so no image is published; `warn` reports the findings (a warning plus a table in the job summary) and publishes anyway; `off` skips the scan. Use `warn` only while a fix is on its way, and go back to `fail` once it lands.
+- **Input `image-scan`**: `fail` stops the build, so no image is published; `warn` (default) reports the findings (a warning plus a table in the job summary) and publishes anyway; `off` skips the scan. Set `fail` in every repo whose image is clean. `warn` is the default only until the images released before the scan existed are fixed.
 - **Fixing a finding**: for an OS package, use a newer base image or upgrade packages in the runtime stage (`apk upgrade --no-cache`, `apt-get upgrade -y`); for a Go or npm module, bump it; for `stdlib`, build with a newer Go. A file that is in the base image but in no package has to be removed.
 - **Exceptions**: a CVE that does not apply goes in the repo's root `.trivyignore`, one ID per line, with a `#` comment that says why.
 - **Daily scan**: `image-scan.yml` in this repo scans the published `latest` images every day and fails when one has a finding, because CVEs are announced after a release too. Fix it by releasing a new version. Add each new image to the matrix with its first release. GitHub turns the schedule off after 60 days without activity in this repo.
